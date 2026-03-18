@@ -1,0 +1,17 @@
+node_modules
+dist
+src
+scripts
+package.json
+package-lock.json
+postcss.config.js
+tailwind.config.ts
+tsconfig.json
+tsconfig.app.json
+tsconfig.node.json
+vite.config.ts
+sony_deconstruct.mp4
+sony_horizontal.mp4
+public/frames/deconstruct
+public/frames/horizontal
+public/frames/manifest.json
