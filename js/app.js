@@ -272,6 +272,36 @@
   }
 
   // ══════════════════════════════════════════════════════
+  // 7b. PIECEWISE FRAME MAPPING — hold zones
+  // ══════════════════════════════════════════════════════
+  // Divides scroll into N equal segments. Each segment has:
+  //   - TRANS (40%) : video advances through this segment's frames
+  //   - HOLD  (60%) : video freezes — content is locked in and readable
+  // This means the user naturally dwells on each heading without precise stopping.
+  function getFrameForProgress(p) {
+    const N    = 5;       // one segment per content item
+    const SEG  = 1 / N;   // 0.2 — each segment's scroll width
+    const TRANS = 0.4;    // 40% of segment = animation; 60% = hold
+
+    const framesPerGroup = TOTAL / N;           // ~48.4 frames per segment
+
+    const segIdx   = Math.min(Math.floor(p / SEG), N - 1);
+    const segStart = segIdx * SEG;
+    const posInSeg = (p - segStart) / SEG;      // normalised 0→1 within segment
+
+    const groupStart = Math.round(segIdx * framesPerGroup);
+    const groupEnd   = Math.min(Math.round((segIdx + 1) * framesPerGroup) - 1, TOTAL - 1);
+
+    if (posInSeg < TRANS) {
+      // Transition: video advances linearly through this segment's frames
+      return Math.round(groupStart + (posInSeg / TRANS) * (groupEnd - groupStart));
+    } else {
+      // Hold: video frozen at this segment's end frame
+      return groupEnd;
+    }
+  }
+
+  // ══════════════════════════════════════════════════════
   // 8. SCROLL ANIMATIONS
   // ══════════════════════════════════════════════════════
   function initScrollAnimations() {
@@ -293,8 +323,8 @@
         // Nav: keep hidden during scroll section
         // (shown by IntersectionObserver when post-scroll sections hit)
 
-        // ── Frame binding ─────────────────────────────
-        const frameIdx = Math.min(Math.floor(p * TOTAL), TOTAL - 1);
+        // ── Frame binding (piecewise — hold zones keep video frozen) ──
+        const frameIdx = getFrameForProgress(p);
         if (frameIdx !== currentFrame) {
           currentFrame = frameIdx;
           if (!rafPending) {
@@ -332,7 +362,6 @@
     });
 
     // ── C: Text overlay sections ──────────────────────
-    // FIX: Correct positioning = midPct * SCROLL_VH (within 900vh container)
     const sections = document.querySelectorAll(".scroll-section");
 
     sections.forEach(sec => {
