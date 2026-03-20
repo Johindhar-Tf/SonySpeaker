@@ -362,7 +362,7 @@ html.theme-light .marquee-text {
 ══════════════════════════════════════ */
 #scroll-container {
   position: relative;
-  height: 900vh;
+  height: 500vh;
   z-index: 20;
 }
 
@@ -792,7 +792,7 @@ html.theme-light .marquee-text {
   .section-heading { font-size: clamp(2.6rem, 10vw, 4rem); }
   .stats-grid { gap: 2rem; flex-wrap: wrap; justify-content: center; }
 
-  #scroll-container { height: 600vh; }
+  #scroll-container { height: 350vh; }
 
   /* PS sections */
   .ps-feature-grid { grid-template-columns: 1fr; }

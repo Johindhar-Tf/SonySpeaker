@@ -11,7 +11,7 @@
   const H_COUNT      = 121;
   const D_COUNT      = 121;
   const TOTAL        = H_COUNT + D_COUNT;   // 242
-  const SCROLL_VH    = 900;                 // must match CSS #scroll-container height
+  const SCROLL_VH    = 500;                 // must match CSS #scroll-container height
   const IMAGE_SCALE  = 0.72;               // zoom-out: product visible with breathing room
 
   // ── State ────────────────────────────────────────────
@@ -65,44 +65,57 @@
     });
   }
 
+  // Phase 1 = first INIT frames per video (shown in loader progress)
+  const INIT = 10;
+  const INIT_TOTAL = INIT * 2;
+
   function updateProgress() {
-    const pct = Math.round(((hLoaded + dLoaded) / TOTAL) * 100);
+    // Progress bar reflects phase 1 only — so loader reaches 100% fast
+    const phase1 = Math.min(hLoaded, INIT) + Math.min(dLoaded, INIT);
+    const pct = Math.round((phase1 / INIT_TOTAL) * 100);
     loaderBar.style.width  = pct + "%";
     loaderPct.textContent  = pct + "%";
   }
 
   async function preloadFrames() {
-    // Phase 1: first 10 frames from each for fast first paint
+    // Phase 1: 10 frames per video → loader reaches 100% and dismisses
     const p1 = [];
-    for (let i = 1; i <= Math.min(10, H_COUNT); i++) {
+    for (let i = 1; i <= INIT; i++) {
       p1.push(loadImage(`public/frames/h/frame_${padded(i)}.webp`).then(img => {
         hFrames[i - 1] = img; hLoaded++; updateProgress();
       }));
     }
-    for (let i = 1; i <= Math.min(10, D_COUNT); i++) {
+    for (let i = 1; i <= INIT; i++) {
       p1.push(loadImage(`public/frames/d/frame_${padded(i)}.webp`).then(img => {
         dFrames[i - 1] = img; dLoaded++; updateProgress();
       }));
     }
     await Promise.all(p1);
-    if (hFrames[0]) drawFrameImg(hFrames[0]);   // draw first frame immediately
+    if (hFrames[0]) drawFrameImg(hFrames[0]);
 
-    // Phase 2: all remaining
-    const p2 = [];
-    for (let i = 11; i <= H_COUNT; i++) {
-      const idx = i - 1;
-      p2.push(loadImage(`public/frames/h/frame_${padded(i)}.webp`).then(img => {
-        hFrames[idx] = img; hLoaded++; updateProgress();
-      }));
-    }
-    for (let i = 11; i <= D_COUNT; i++) {
-      const idx = i - 1;
-      p2.push(loadImage(`public/frames/d/frame_${padded(i)}.webp`).then(img => {
-        dFrames[idx] = img; dLoaded++; updateProgress();
-      }));
-    }
-    await Promise.all(p2);
+    // Dismiss loader immediately — remaining frames load silently in background
     onAllLoaded();
+
+    // Phase 2: stream remaining frames in small batches without blocking UI
+    const BATCH = 8;
+    async function loadBatch(arr, prefix, from, to) {
+      for (let start = from; start <= to; start += BATCH) {
+        const end = Math.min(start + BATCH - 1, to);
+        await Promise.all(
+          Array.from({ length: end - start + 1 }, (_, k) => {
+            const i = start + k;
+            return loadImage(`public/frames/${prefix}/frame_${padded(i)}.webp`).then(img => {
+              arr[i - 1] = img;
+            });
+          })
+        );
+      }
+    }
+    // Load h and d video remaining frames in parallel
+    await Promise.all([
+      loadBatch(hFrames, "h", INIT + 1, H_COUNT),
+      loadBatch(dFrames, "d", INIT + 1, D_COUNT),
+    ]);
   }
 
   // ══════════════════════════════════════════════════════
@@ -182,12 +195,23 @@
   function drawFrame(globalIdx) {
     let img;
     if (globalIdx < H_COUNT) {
-      img = hFrames[globalIdx];
+      // Walk back to nearest loaded frame if this one isn't ready yet
+      for (let i = globalIdx; i >= 0; i--) {
+        if (hFrames[i]) { img = hFrames[i]; break; }
+      }
     } else {
-      img = dFrames[Math.min(globalIdx - H_COUNT, D_COUNT - 1)];
+      const di = Math.min(globalIdx - H_COUNT, D_COUNT - 1);
+      for (let i = di; i >= 0; i--) {
+        if (dFrames[i]) { img = dFrames[i]; break; }
+      }
+      // Ultimate fallback: last horizontal frame
+      if (!img) {
+        for (let i = H_COUNT - 1; i >= 0; i--) {
+          if (hFrames[i]) { img = hFrames[i]; break; }
+        }
+      }
     }
     if (!img) return;
-    // Sample bg every frame — cheap (4 corner pixels), ensures perfect sync with canvas
     sampleBgFromImg(img);
     drawFrameImg(img);
   }
